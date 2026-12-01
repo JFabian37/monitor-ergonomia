@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor Inteligente de Ergonomía - SENATI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🚦%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --fondo: #e9e8e2;
+      --tarjeta: #f6f5f0;
+      --borde: #dddcd3;
+      --tinta: #151515;
+      --tinta-2: #6f6e68;
+      --pista: #d9d8d0;
+      --lampara-off: #2b2b2b;
+      --verde: #35a56a;
+      --rojo: #e5483b;
+      --ambar: #e8a33d;
+      --neutro: #b9b7ac;
+      --acento: var(--neutro);
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    body[data-estado="correcta"] { --acento: var(--verde); }
+    body[data-estado="mala"],
+    body[data-estado="alerta"]   { --acento: var(--rojo); }
+    body[data-estado="ausente"],
+    body[data-estado="dudoso"]   { --acento: var(--ambar); }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--fondo);
+      color: var(--tinta);
+      font-family: var(--sans);
+      padding: 28px 20px 36px;
+    }
+    .pagina { max-width: 1040px; margin: 0 auto; }
+
+    /* ---------- Cabecera ---------- */
+    .cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--tinta-2);
+    }
+    h1 {
+      margin: 6px 0 22px;
+      font-size: clamp(30px, 5.2vw, 46px);
+      line-height: 1.05;
+      letter-spacing: -.03em;
+      font-weight: 800;
+    }
+    h1 span { color: #8d8c85; font-weight: 500; }
+    .mini {
+      display: flex; gap: 6px; padding: 8px 10px; margin-top: 6px;
+      background: var(--tinta); border-radius: 999px;
+    }
+    .mini i { width: 9px; height: 9px; border-radius: 50%; background: #3a3a3a; transition: .25s; }
+    .mini i.on { background: var(--acento); box-shadow: 0 0 8px var(--acento); }
+
+    /* ---------- Rejilla ---------- */
+    .rejilla { display: grid; grid-template-columns: 1.08fr 1fr; gap: 18px; align-items: start; }
+    .col { display: grid; gap: 18px; }
+    .tarjeta {
+      background: var(--tarjeta);
+      border: 1px solid var(--borde);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 6px 18px rgba(40,38,25,.05);
+    }
+
+    /* ---------- Cámara ---------- */
+    .cam-top {
+      display: flex; justify-content: space-between; margin-bottom: 12px;
+      font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--tinta-2);
+    }
+    .punto {
+      display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+      background: var(--rojo); margin-right: 6px; vertical-align: 1px;
+    }
+    .punto.vivo { background: var(--verde); }
+    .marco {
+      position: relative; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden;
+      background: #1b1b1b;
+    }
+    #canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .vacio {
+      position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+      padding: 24px; color: #8d8c85; font-size: 14px; line-height: 1.45;
+    }
+    .vacio[hidden] { display: none; }
+    .esq { position: absolute; width: 24px; height: 24px; border: 3px solid var(--acento);
+           transition: border-color .25s; }
+    .esq.a { top: 10px; left: 10px; border-right: 0; border-bottom: 0; border-top-left-radius: 4px; }
+    .esq.b { top: 10px; right: 10px; border-left: 0; border-bottom: 0; border-top-right-radius: 4px; }
+    .esq.c { bottom: 10px; left: 10px; border-right: 0; border-top: 0; border-bottom-left-radius: 4px; }
+    .esq.d { bottom: 10px; right: 10px; border-left: 0; border-top: 0; border-bottom-right-radius: 4px; }
+    .boton {
+      width: 100%; margin-top: 14px; padding: 15px; border: 0; border-radius: 12px; cursor: pointer;
+      font: 700 15px var(--sans); color: #fff; background: var(--tinta); transition: .2s;
+    }
+    .boton:hover { background: #333; }
+    .boton:disabled { cursor: wait; background: #b8b6ad; }
+    .boton.activo { background: #b8b6ad; }
+    .boton.activo:hover { background: var(--rojo); }
+    .boton .al-pasar { display: none; }
+    .boton.activo:hover .normal { display: none; }
+    .boton.activo:hover .al-pasar { display: inline; }
+    .boton:focus-visible, .interruptor input:focus-visible + .pista-int {
+      outline: 3px solid var(--ambar); outline-offset: 2px;
+    }
+
+    /* ---------- Estado + semáforo ---------- */
+    .estado { display: flex; gap: 20px; align-items: center; }
+    .semaforo {
+      flex: none; display: grid; gap: 9px; padding: 11px 10px;
+      background: var(--tinta); border-radius: 999px;
+    }
+    .lampara { width: 30px; height: 30px; border-radius: 50%; background: var(--lampara-off); transition: .25s; }
+    .lampara.rojo.on  { background: var(--rojo);  box-shadow: 0 0 18px 2px rgba(229,72,59,.65); }
+    .lampara.ambar.on { background: var(--ambar); box-shadow: 0 0 18px 2px rgba(232,163,61,.6); }
+    .lampara.verde.on { background: var(--verde); box-shadow: 0 0 18px 2px rgba(53,165,106,.6); }
+    .estado-txt { flex: 1; min-width: 0; }
+    .estado-txt h2 { margin: 6px 0 12px; font-size: clamp(22px, 3.4vw, 28px); letter-spacing: -.02em; }
+    .progreso { height: 5px; border-radius: 9px; background: var(--pista); overflow: hidden; }
+    .progreso i { display: block; height: 100%; width: 0; background: var(--rojo); }
+    .estado-txt p { margin: 10px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--tinta-2); }
+    body[data-estado="alerta"] .estado-txt h2 { color: var(--rojo); }
+    body[data-estado="alerta"] .estado-txt h2,
+    body[data-estado="alerta"] .semaforo { animation: latido .9s ease-in-out infinite; }
+    @keyframes latido { 50% { opacity: .72; } }
+
+    /* ---------- Probabilidades ---------- */
+    .filas { display: grid; gap: 14px; margin-top: 14px; }
+    .fila-top { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 600; }
+    .fila-top .p { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--tinta-2); }
+    .fila.mejor .fila-top .p { color: var(--tinta); }
+    .barra { height: 7px; margin-top: 6px; border-radius: 9px; background: var(--pista); overflow: hidden; }
+    .barra i { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--neutro);
+               transition: width .18s linear; }
+    .fila.t-correcta i { background: var(--verde); }
+    .fila.t-mala i     { background: var(--rojo); }
+    .fila.t-ausente i  { background: var(--ambar); }
+
+    /* ---------- Contador ---------- */
+    .contador { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .cuenta { display: flex; align-items: center; gap: 10px; }
+    .cuenta b { font-size: 52px; line-height: 1; letter-spacing: -.04em; }
+    .cuenta span { font-size: 12px; line-height: 1.25; color: var(--tinta-2); max-width: 90px; }
+    .interruptor { position: relative; display: flex; align-items: center; gap: 10px; cursor: pointer;
+                   font-size: 13.5px; font-weight: 600; user-select: none; }
+    .interruptor input { position: absolute; opacity: 0; }
+    .pista-int { position: relative; width: 44px; height: 26px; border-radius: 999px;
+                 background: #bdbbb1; transition: .2s; }
+    .pista-int::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+                        border-radius: 50%; background: #fff; transition: .2s; }
+    .interruptor input:checked + .pista-int { background: var(--tinta); }
+    .interruptor input:checked + .pista-int::after { transform: translateX(18px); }
+    .interruptor input:disabled + .pista-int { opacity: .5; }
+
+    .pie { margin-top: 26px; text-align: center; font-family: var(--mono); font-size: 11px;
+           color: #8d8c85; letter-spacing: .02em; }
+
+    @media (max-width: 820px) { .rejilla { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body data-estado="espera">
+  <main class="pagina">
+    <header class="cabecera">
+      <div>
+        <div class="eyebrow" id="eyebrow">Lab 08 · Teachable Machine</div>
+        <h1>Monitor de Ergonomía <span>ML</span></h1>
+      </div>
+      <div class="mini" aria-hidden="true"><i data-l="rojo"></i><i data-l="ambar"></i><i data-l="verde"></i></div>
+    </header>
+
+    <div class="rejilla">
+      <!-- Columna izquierda: cámara -->
+      <section class="tarjeta" aria-label="Cámara">
+        <div class="cam-top">
+          <span><span class="punto" id="punto"></span><span id="modeloInfo">Modelo sin cargar</span></span>
+          <span id="motor">— · — ms</span>
+        </div>
+        <div class="marco">
+          <canvas id="canvas" width="360" height="360"></canvas>
+          <div class="vacio" id="vacio">La cámara se mostrará aquí.<br />Todo se procesa en tu equipo.</div>
+          <i class="esq a"></i><i class="esq b"></i><i class="esq c"></i><i class="esq d"></i>
+        </div>
+        <button class="boton" id="btnIniciar" type="button">
+          <span class="normal" id="btnTexto">Iniciar monitoreo</span>
+          <span class="al-pasar">Detener monitoreo</span>
+        </button>
+      </section>
+
+      <!-- Columna derecha: estado, probabilidades, contador -->
+      <div class="col">
+        <section class="tarjeta estado" aria-label="Estado de la postura">
+          <div class="semaforo" aria-hidden="true">
+            <div class="lampara rojo" id="lRojo"></div>
+            <div class="lampara ambar" id="lAmbar"></div>
+            <div class="lampara verde" id="lVerde"></div>
+          </div>
+          <div class="estado-txt">
+            <div class="eyebrow">Estado</div>
+            <h2 id="estadoTitulo" aria-live="polite">En espera</h2>
+            <div class="progreso" aria-hidden="true"><i id="progreso"></i></div>
+            <p id="estadoTexto">Pulsa «Iniciar monitoreo» y acepta el permiso de la cámara.</p>
+          </div>
+        </section>
+
+        <section class="tarjeta" aria-label="Probabilidades">
+          <div class="eyebrow">Probabilidades</div>
+          <div class="filas" id="filas"></div>
+        </section>
+
+        <section class="tarjeta contador">
+          <div class="cuenta">
+            <b id="contadorAlertas">0</b>
+            <span id="contadorTexto">alertas de mala postura</span>
+          </div>
+          <label class="interruptor">
+            <input type="checkbox" id="chkVoz" checked />
+            <span class="pista-int"></span>
+            <span>Alerta por voz</span>
+          </label>
+        </section>
+      </div>
+    </div>
+
+    <p class="pie">Procesado en tu navegador · ningún video sale de tu PC</p>
+  </main>
+
+  <!-- TensorFlow.js; la librería de Teachable Machine se carga según el tipo de modelo -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+  <script>
+    // ================== Configuración ==================
+    const URL_MODELO = "./my_pose_model/";
+    const LIBS = {
+      image: "https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js",
+      pose: "https://cdn.jsdelivr.net/npm/@teachablemachine/pose@0.8/dist/teachablemachine-pose.min.js",
+    };
+    const UMBRAL = 0.8;        // confianza mínima para dar una clase por válida
+    const SEGUNDOS_ALERTA = 3; // mala postura continua antes de disparar la alerta
+    const GRACIA_MS = 700;     // tolerancia a un parpadeo del modelo al salir de "mala"
+    const INTERVALO_MS = 150;  // tiempo mínimo entre predicciones
+    const TAM_CAMARA = 360;
+
+    // ================== Estado de la aplicación ==================
+    let tipo = "image";        // "image" | "pose" (se lee de metadata.json)
+    let model, webcam, ctx, ultimaPose;
+    let activo = false, ocupado = false, ultimaPred = 0, raf = 0;
+    let alertas = 0;
+    let estado = "espera";     // espera | analizando | correcta | mala | alerta | ausente | dudoso
+    let inicioMala = null, alertaDisparada = false, salidaMala = null;
+    const filasPorClase = new Map(); // className -> elemento de la fila
+
+    const $ = (id) => document.getElementById(id);
+
+    // ================== Utilidades ==================
+    function normalizar(txt) {
+      return String(txt).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    }
+    function tipoDeClase(nombre) {
+      const n = normalizar(nombre);
+      if (n.includes("mala")) return "mala";
+      if (n.includes("correcta")) return "correcta";
+      if (n.includes("ausente") || n.includes("pausa")) return "ausente";
+      return "otra";
+    }
+    function bonito(nombre) {
+      const t = String(nombre).trim().toLowerCase();
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    function cargarScript(url) {
+      return new Promise((ok, fallo) => {
+        const s = document.createElement("script");
+        s.src = url;
+        s.onload = ok;
+        s.onerror = () => fallo(new Error("No se pudo cargar " + url));
+        document.head.appendChild(s);
+      });
+    }
+
+    // ================== Interfaz ==================
+    const TEXTOS = {
+      espera:   ["En espera", "Pulsa «Iniciar monitoreo» y acepta el permiso de la cámara."],
+      carga:    ["Cargando modelo…", "Descargando el modelo de Teachable Machine."],
+      analizando: ["Analizando…", "Esperando la primera lectura del modelo."],
+      correcta: ["Postura correcta", "Espalda recta y hombros relajados. ¡Sigue así!"],
+      mala:     ["Mala postura", ""],
+      alerta:   ["¡Alerta! Corrige tu postura", "Mala postura sostenida más de 3 s."],
+      ausente:  ["Ausente / en pausa", "La alerta se activa tras 3 s seguidos de mala postura."],
+      dudoso:   ["Sin certeza", "Ninguna clase supera el 80 % de confianza."],
+    };
+
+    function pintarEstado(clave, textoExtra) {
+      const luz = { mala: "rojo", alerta: "rojo", correcta: "verde", ausente: "ambar", dudoso: "ambar" }[clave];
+      document.body.dataset.estado = clave === "carga" ? "espera" : clave;
+      for (const [id, color] of [["lRojo", "rojo"], ["lAmbar", "ambar"], ["lVerde", "verde"]]) {
+        $(id).classList.toggle("on", luz === color);
+      }
+      document.querySelectorAll(".mini i").forEach((p) => p.classList.toggle("on", p.dataset.l === luz));
+      $("estadoTitulo").textContent = TEXTOS[clave][0];
+      $("estadoTexto").textContent = textoExtra || TEXTOS[clave][1];
+    }
+
+    function pintarContador() {
+      $("contadorAlertas").textContent = alertas;
+      $("contadorTexto").textContent = alertas === 1 ? "alerta de mala postura" : "alertas de mala postura";
+    }
+
+    function crearFilas(clases) {
+      const orden = { ausente: 0, mala: 1, correcta: 2, otra: 3 };
+      const lista = clases
+        .map((nombre, i) => ({ nombre, i, t: tipoDeClase(nombre) }))
+        .sort((a, b) => orden[a.t] - orden[b.t] || a.i - b.i);
+      $("filas").innerHTML = lista.map((c) => `
+        <div class="fila t-${c.t}">
+          <div class="fila-top"><span class="n"></span><span class="p">0.0%</span></div>
+          <div class="barra"><i></i></div>
+        </div>`).join("");
+      filasPorClase.clear();
+      [...$("filas").children].forEach((fila, k) => {
+        fila.querySelector(".n").textContent = bonito(lista[k].nombre);
+        filasPorClase.set(lista[k].nombre, fila);
+      });
+    }
+
+    function pintarFilas(preds, mejor) {
+      for (const p of preds) {
+        const fila = filasPorClase.get(p.className);
+        if (!fila) continue;
+        const pct = (p.probability * 100).toFixed(1);
+        fila.querySelector(".p").textContent = pct + "%";
+        fila.querySelector(".barra i").style.width = pct + "%";
+        fila.classList.toggle("mejor", p === mejor);
+      }
+    }
+
+    function reiniciarVista() {
+      estado = "espera";
+      inicioMala = null; alertaDisparada = false; salidaMala = null;
+      $("progreso").style.width = "0";
+      $("punto").classList.remove("vivo");
+      $("motor").textContent = "— · — ms";
+      $("vacio").hidden = false;
+      document.querySelectorAll(".fila").forEach((f) => {
+        f.querySelector(".p").textContent = "0.0%";
+        f.querySelector(".barra i").style.width = "0";
+        f.classList.remove("mejor");
+      });
+      pintarEstado("espera");
+    }
+
+    function ponerBoton(modo) {
+      const b = $("btnIniciar");
+      b.disabled = modo === "cargando";
+      b.classList.toggle("activo", modo === "activo");
+      $("btnTexto").textContent = { inicio: "Iniciar monitoreo", cargando: "Cargando…", activo: "Monitoreo activo" }[modo];
+    }
+
+    function mensajeDeError(e) {
+      const n = e && e.name;
+      if (location.protocol === "file:") return "Abre la página con Live Server (http://localhost:5500), no con doble clic.";
+      if (n === "NotAllowedError" || n === "SecurityError") return "Permiso de cámara denegado. Actívalo en el candado de la barra de direcciones.";
+      if (n === "NotFoundError" || n === "OverconstrainedError") return "No se encontró ninguna cámara conectada.";
+      if (n === "NotReadableError") return "La cámara está siendo usada por otra aplicación.";
+      if (/fetch|json|404|metadata|model/i.test(String(e && e.message))) return "No se pudo cargar el modelo. Revisa que exista la carpeta my_pose_model con sus 3 archivos.";
+      return "Error: " + ((e && e.message) || e);
+    }
+
+    // ================== Lógica del semáforo y del contador ==================
+    function clasificar(preds) {
+      let mejor = preds[0];
+      for (const p of preds) if (p.probability > mejor.probability) mejor = p;
+      if (mejor.probability < UMBRAL) return { clave: "dudoso", mejor };
+      const t = tipoDeClase(mejor.className);
+      return { clave: t === "otra" ? "dudoso" : t, mejor };
+    }
+
+    function actualizar(preds, ahora = performance.now()) {
+      const { clave, mejor } = clasificar(preds);
+      pintarFilas(preds, mejor);
+
+      if (clave === "mala") {
+        salidaMala = null;
+        if (inicioMala === null) { inicioMala = ahora; alertaDisparada = false; }
+        if (estado !== "alerta") estado = "mala";
+      } else if (estado === "mala" || estado === "alerta") {
+        // Salir de "mala" solo si el cambio dura más que GRACIA_MS (evita parpadeos del modelo)
+        if (salidaMala === null) salidaMala = ahora;
+        if (ahora - salidaMala >= GRACIA_MS) {
+          inicioMala = null; alertaDisparada = false; salidaMala = null;
+          estado = clave;
+        }
+      } else {
+        estado = clave;
+      }
+      tick(ahora);
+    }
+
+    // Avanza el temporizador de 3 s y dispara la alerta (1 sola vez por episodio)
+    function tick(ahora = performance.now()) {
+      if (inicioMala === null) {
+        $("progreso").style.width = "0";
+        if (estado !== "mala" && estado !== "alerta") pintarEstado(estado);
+        return;
+      }
+      const seg = (ahora - inicioMala) / 1000;
+      const frac = Math.min(seg / SEGUNDOS_ALERTA, 1);
+      $("progreso").style.width = (frac * 100).toFixed(0) + "%";
+      if (seg >= SEGUNDOS_ALERTA && !alertaDisparada) {
+        alertaDisparada = true;
+        estado = "alerta";
+        alertas++;
+        pintarContador();
+        hablar("Atención. Corrige tu postura.");
+      }
+      if (estado === "alerta") pintarEstado("alerta");
+      else pintarEstado("mala", `Alerta en ${Math.max(SEGUNDOS_ALERTA - seg, 0).toFixed(1)} s si sigues así.`);
+    }
+
+    function hablar(texto) {
+      if (!$("chkVoz").checked || !("speechSynthesis" in window)) return;
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(texto);
+        u.lang = "es-ES";
+        speechSynthesis.speak(u);
+      } catch (e) { /* la voz es opcional */ }
+    }
+
+    // ================== Cámara, modelo y bucle ==================
+    async function cargarModelo() {
+      if (model) return;
+      const meta = await (await fetch(URL_MODELO + "metadata.json")).json();
+      tipo = /pose/i.test(meta.packageName || "") ? "pose" : "image";
+      const lib = tipo === "pose" ? "tmPose" : "tmImage";
+      if (!window[lib]) await cargarScript(LIBS[tipo]);
+      const tm = window[lib];
+      model = await tm.load(URL_MODELO + "model.json", URL_MODELO + "metadata.json");
+      crearFilas(model.getClassLabels());
+      $("eyebrow").textContent = "Lab 08 · Teachable Machine " + (tipo === "pose" ? "Pose" : "Image");
+      $("modeloInfo").textContent = tipo === "pose"
+        ? "PoseNet · 17 puntos"
+        : "MobileNet · " + model.getTotalClasses() + " clases";
+    }
+
+    async function iniciar() {
+      ponerBoton("cargando");
+      pintarEstado("carga");
+      // "Desbloquea" la voz con el clic del usuario (algunos navegadores lo exigen)
+      if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+      try {
+        await cargarModelo();
+        const tm = tipo === "pose" ? tmPose : tmImage;
+        webcam = new tm.Webcam(TAM_CAMARA, TAM_CAMARA, true); // espejo activado
+        await webcam.setup();
+        await webcam.play();
+        ctx = $("canvas").getContext("2d");
+        $("vacio").hidden = true;
+        $("punto").classList.add("vivo");
+        $("motor").textContent = tf.getBackend() + " · — ms";
+        activo = true;
+        ponerBoton("activo");
+        estado = "analizando";
+        pintarEstado("analizando");
+        raf = requestAnimationFrame(loop);
+      } catch (e) {
+        console.error(e);
+        activo = false;
+        ponerBoton("inicio");
+        reiniciarVista();
+        pintarEstado("espera", mensajeDeError(e));
+      }
+    }
+
+    function detener() {
+      activo = false;
+      cancelAnimationFrame(raf);
+      if (webcam) { webcam.stop(); webcam = null; }
+      ctx.clearRect(0, 0, TAM_CAMARA, TAM_CAMARA);
+      ponerBoton("inicio");
+      reiniciarVista();
+    }
+
+    function loop(t) {
+      if (!activo) return;
+      webcam.update();
+      dibujar();
+      if (!ocupado && t - ultimaPred >= INTERVALO_MS) {
+        ocupado = true;
+        ultimaPred = t;
+        predecir().catch(console.error).finally(() => { ocupado = false; });
+      }
+      tick();
+      raf = requestAnimationFrame(loop);
+    }
+
+    async function predecir() {
+      const t0 = performance.now();
+      let preds;
+      if (tipo === "pose") {
+        // PoseNet: 17 puntos clave + clasificación de la postura
+        const { pose, posenetOutput } = await model.estimatePose(webcam.canvas);
+        preds = await model.predict(posenetOutput);
+        ultimaPose = pose;
+      } else {
+        preds = await model.predict(webcam.canvas);
+      }
+      if (!activo) return;
+      $("motor").textContent = `${tf.getBackend()} · ${Math.round(performance.now() - t0)} ms`;
+      actualizar(preds);
+    }
+
+    // Dibuja la cámara y, con un modelo Pose, el esqueleto encima
+    function dibujar() {
+      if (!webcam || !webcam.canvas) return;
+      ctx.drawImage(webcam.canvas, 0, 0, TAM_CAMARA, TAM_CAMARA);
+      if (tipo === "pose" && ultimaPose) {
+        tmPose.drawKeypoints(ultimaPose.keypoints, 0.5, ctx);
+        tmPose.drawSkeleton(ultimaPose.keypoints, 0.5, ctx);
+      }
+    }
+
+    // ================== Eventos ==================
+    $("btnIniciar").addEventListener("click", () => (activo ? detener() : iniciar()));
+    if (!("speechSynthesis" in window)) {
+      $("chkVoz").checked = false;
+      $("chkVoz").disabled = true;
+    }
+    pintarContador();
+  </script>
+</body>
+</html>
