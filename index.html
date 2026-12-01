@@ -122,7 +122,10 @@
       flex: none; display: grid; gap: 9px; padding: 11px 10px;
       background: var(--tinta); border-radius: 999px;
     }
-    .lampara { width: 30px; height: 30px; border-radius: 50%; background: var(--lampara-off); transition: .25s; }
+    .lampara {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: var(--lampara-off); transition: .25s;
+    }
     .lampara.rojo.on  { background: var(--rojo);  box-shadow: 0 0 18px 2px rgba(229,72,59,.65); }
     .lampara.ambar.on { background: var(--ambar); box-shadow: 0 0 18px 2px rgba(232,163,61,.6); }
     .lampara.verde.on { background: var(--verde); box-shadow: 0 0 18px 2px rgba(53,165,106,.6); }
@@ -423,8 +426,12 @@
         pintarContador();
         hablar("Atención. Corrige tu postura.");
       }
-      if (estado === "alerta") pintarEstado("alerta");
-      else pintarEstado("mala", `Alerta en ${Math.max(SEGUNDOS_ALERTA - seg, 0).toFixed(1)} s si sigues así.`);
+      if (estado === "alerta") {
+        pintarEstado("alerta");
+      } else {
+        const faltan = Math.max(SEGUNDOS_ALERTA - seg, 0).toFixed(1);
+        pintarEstado("mala", `Alerta en ${faltan} s si sigues así.`);
+      }
     }
 
     function hablar(texto) {
